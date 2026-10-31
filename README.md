@@ -147,7 +147,7 @@ and prints the strongest FFT frequency bins to the console.
 pytest tests/
 ```
 
-Tests marked `integration` (the two that load the real baseline LLM) are deselected
+Tests marked `integration` (which load the real model) are deselected
 by default — see `pytest.ini`. Run them explicitly, once the model is downloaded/
 cached, with:
 
@@ -162,3 +162,53 @@ pytest tests/ -m integration
 - All paths use `pathlib.Path` for Windows compatibility.
 - `src/` layout — scripts and tests add `src/` to `sys.path` at runtime rather than
   requiring an editable install.
+
+## Local studio and smoke benchmark (Windows)
+
+The repaired environment is `.venv311`; the old `.venv` is retained unchanged.
+Python 3.11 and the Microsoft Visual C++ x64 runtime are required. To reproduce
+the installed dependencies in another Python 3.11 environment, install
+`requirements-lock.txt` (or `requirements-ui.txt` for unpinned UI dependencies).
+The Qwen model cache for the local setup is `.tools/huggingface`.
+
+Start the local studio from PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\start-studio.ps1
+```
+
+Open <http://127.0.0.1:8501>. Upload a WAV/FLAC up to 60 seconds, or use the
+synthetic demo. Ask for a change, inspect or adjust the effect sliders, compare
+the original/processed audio, and download a WAV. Both players receive the same
+attenuation if needed to prevent clipping; this does not loudness-match them.
+Processing is mono. Baseline and audio-conditioned inference are available;
+the LoRA option appears after the benchmark adapter has been saved. The starter
+uses the downloaded model offline; first-time setup must download the model
+before enabling `HF_HUB_OFFLINE`.
+
+Run checks and the benchmark:
+
+```powershell
+$env:HF_HOME = Join-Path (Get-Location) '.tools\huggingface'
+$env:HF_HUB_OFFLINE = '1'
+$env:PYTHONUTF8 = '1'
+.venv311\Scripts\python.exe -m pytest -q
+.venv311\Scripts\python.exe -m pytest -m integration -q
+.venv311\Scripts\python.exe scripts\benchmark.py --epochs 3
+.venv311\Scripts\python.exe scripts\demo_audio.py
+```
+
+The benchmark trains on 12 synthetic signals and evaluates 12 different signals
+with different instruction wording, covering all six effects. It compares the
+text-only model, the same model with audio features, and a separately LoRA-trained
+model. It writes predictions (including invalid outputs), aggregate metrics,
+source/processed WAVs, run metadata, and the adapter under `data/benchmark/`.
+No target substitution is used. Parameter error is conditional on valid outputs
+with a matching effect; always read it alongside validity and effect matching.
+
+This is a reproducible instruction-following smoke experiment: target values
+are explicitly stated in English commands. It does **not** demonstrate musical
+quality, performance on vague Korean requests, or that audio conditioning helps
+when selecting parameters. Those need real music, independently labeled targets,
+and listening evaluation. The original demo still uses three Korean examples and
+may substitute a target for invalid output; it is not the quantitative benchmark.

@@ -492,6 +492,7 @@ def main() -> None:
     # training never affects the baseline/proposed predictions printed above.
     print("LoRA fine-tuning on the 3 dataset examples:")
     peft_model, peft_tokenizer = build_lora_model()
+    peft_model.eval()
 
     demo_instruction, demo_target = presets[0]
     before_ft = predict_effect_params_with_audio(
@@ -509,6 +510,7 @@ def main() -> None:
         losses = train_one_epoch(peft_model, peft_tokenizer, dataset_examples, optimizer)
         print(f"  epoch {epoch}: losses = {[round(loss, 4) for loss in losses]}")
 
+    peft_model.eval()
     after_ft = predict_effect_params_with_audio(
         demo_instruction,
         waveform,

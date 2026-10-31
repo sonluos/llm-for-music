@@ -5,3 +5,7 @@ __pycache__/
 data/output/
 data/input/*.wav
 proposal/
+.tools/
+.venv311/
+uv.zip
+data/benchmark/
