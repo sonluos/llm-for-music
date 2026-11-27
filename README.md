@@ -212,3 +212,123 @@ quality, performance on vague Korean requests, or that audio conditioning helps
 when selecting parameters. Those need real music, independently labeled targets,
 and listening evaluation. The original demo still uses three Korean examples and
 may substitute a target for invalid output; it is not the quantitative benchmark.
+
+## DSP feedback experiment
+
+`llm_music.feedback` adds measured low-/high-shelf energy control without changing
+the existing UI or one-shot API. Fixed bands are Low [20,250), Mid [250,4000),
+High [4000,20000) Hz. The target is the measured absolute band-energy change,
+not an EQ gain label: `10*log10(E_after/E_before)`. Each candidate is applied
+once to the **original** waveform, without output normalization or accumulated EQ.
+
+```python
+from llm_music.feedback import EnergyTarget, run_one_shot, run_feedback
+
+initial = run_one_shot(audio, 44100, "저음을 3dB 줄여줘", EnergyTarget("low", -3.0))
+llm_loop = run_feedback(audio, 44100, initial)
+numeric_loop = run_feedback(audio, 44100, initial, method="deterministic")
+```
+
+The experiment supplies the structured measurement target explicitly; arbitrary
+natural-language target extraction is not evaluated. The LLM receives original
+features, previous parameters, actual DSP changes, signed errors and history.
+The deterministic comparator is labelled separately and uses `gain += error`
+with the initial corner frequency fixed. Both get at most three corrections
+after the shared initial evaluation. Invalid outputs have bounded retries;
+clipping, inadequate signal energy, and unmet targets are recorded as failures.
+No best historical candidate is silently substituted for the last measurement.
+
+After setting the model-cache environment variables above:
+
+```powershell
+.venv311\Scripts\python.exe -m pytest tests/test_feedback.py tests/test_benchmark_feedback.py -q
+.venv311\Scripts\python.exe scripts/benchmark_feedback.py --smoke --output data/feedback/smoke-new
+.venv311\Scripts\python.exe scripts/benchmark_feedback.py --output data/feedback/experiment-new
+.venv311\Scripts\python.exe scripts/analyze_feedback.py --output data/feedback/experiment-new
+.venv311\Scripts\python.exe scripts/audit_feedback.py --output data/feedback/experiment-new
+```
+
+Use a new output directory for each run. A manifest is saved before inference:
+36 distinct synthetic signals, six profiles and six target conditions, 44.1 kHz,
+1–1.5 seconds, fixed seed. Smoke uses six predetermined cases from that manifest.
+The script saves raw prompts/responses, errors at every step, CSV/JSON tables,
+FLOAT WAVs and seven PNG figures. Failed final proposals retain the last measured
+error for diagnostic MAE but remain failures; measurement coverage is reported.
+The primary endpoint is the last measured candidate. Timing includes the shared
+initial cost in each branch; model-loading cost is reported separately.
+
+See [the research report](reports/feedback-experiment.md) for actual results,
+failure analysis, measurement conventions and limitations. Synthetic target
+tracking does not establish musical quality or expert-level mixing ability.
+
+## Controlled feedback follow-up
+
+`feedback_controlled.py` isolates gain correction with fixed corners (Low 150 Hz,
+High 6000 Hz) and a shared naive initial gain equal to the requested dB. This is
+a controlled feed-forward baseline, **not** an initial LLM prediction or an
+optimal reference gain. Long/compact prompts and Qwen 0.5B/3B are compared with
+numeric unit-step and secant controllers. The LLM's gain is used verbatim;
+Python never supplies the corrected gain to an LLM condition.
+
+The study plan fixes 12 development and 36 held-out cases with disjoint seeds,
+waveforms, target magnitudes and instruction wording before any inference. Model
+selection uses development success rate, then MAE. A freeze file is required
+before the held-out run, which evaluates all three predeclared LLM variants.
+
+The existing CPU environment is retained. Optional CUDA setup in a separate
+Python 3.11 environment uses the [official PyTorch 2.8 CUDA 12.8 index](https://pytorch.org/get-started/previous-versions/):
+
+```powershell
+# In a new environment, install these first, then requirements-lock.txt:
+python -m pip install torch==2.8.0 torchaudio==2.8.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r requirements-lock.txt
+```
+
+Download `Qwen/Qwen2.5-3B-Instruct` to the selected HF_HOME before offline use.
+With the model cache set, run each phase sequentially (use a new --root to
+repeat the study without overwriting its raw data):
+
+```powershell
+.venv-feedback-gpu\Scripts\python.exe scripts/benchmark_feedback_controlled.py --phase prepare
+.venv-feedback-gpu\Scripts\python.exe scripts/benchmark_feedback_controlled.py --phase controlled
+.venv-feedback-gpu\Scripts\python.exe scripts/benchmark_feedback_controlled.py --phase compact
+.venv-feedback-gpu\Scripts\python.exe scripts/benchmark_feedback_controlled.py --phase larger
+.venv-feedback-gpu\Scripts\python.exe scripts/benchmark_feedback_controlled.py --phase freeze
+.venv-feedback-gpu\Scripts\python.exe scripts/benchmark_feedback_controlled.py --phase heldout
+.venv311\Scripts\python.exe scripts/analyze_feedback_controlled.py
+```
+
+The default root is `data/feedback/controlled_study`. Prompts, source hashes,
+model revisions, raw outputs, errors, timings and failures are saved there.
+The compact variant removes the original-feature text and simplifies the numeric
+format; it is a prompt bundle ablation, not a pure token-length experiment.
+GPU model inference uses float16; audio DSP and objective measurements remain
+float64 on CPU. Shared-GPU timing should not be treated as a controlled speed
+benchmark. See `reports/feedback-controlled-study.md` for measured outcomes.
+
+## Actual 3B one-shot vs feedback
+
+`feedback_paired.py` replaces the naive initial setting with an actual 3B
+prediction from original audio features and the user's target. The initial
+generation and DSP result are shared exactly by one-shot, feedback, blind
+revision, and the two numeric comparators. Corners remain fixed at 150/6000 Hz
+to isolate gain control. The blind revision model receives target/current gain
+and parameter history but no measured change, error or measured history. The
+external evaluator uses the same stopping criterion for all conditions.
+
+The fresh 36-case waveform manifest and prompts are frozen before inference;
+the target magnitudes match the prior controlled study for continuity, while
+waveforms and seeds are new. No initial gain is assigned in Python. Every
+model gain is validated and applied verbatim to the original waveform.
+
+```powershell
+.venv311\Scripts\python.exe scripts/benchmark_feedback_paired.py --phase prepare
+.venv-feedback-gpu\Scripts\python.exe scripts/benchmark_feedback_paired.py --phase run
+# Recreate tables, plots and the independent NumPy audit without new inference:
+.venv311\Scripts\python.exe scripts/benchmark_feedback_paired.py --phase analyze
+```
+
+Set HF_HOME and HF_HUB_OFFLINE as above. Use a fresh --root for a repeat run.
+Raw initial predictions, branch histories, matched-budget blind outputs,
+paired tables/plots and audits are stored in `data/feedback/paired_3b`.
+See `reports/feedback-paired-3b.md` for the actual results and comparison limits.

@@ -1,0 +1,29 @@
+{
+  "numpy_checks": 458,
+  "actual_initial_calls": 36,
+  "corrective_calls": 165,
+  "identical_initials": true,
+  "raw_matches_applied": true,
+  "comparisons": {
+    "one_shot": {
+      "paired_n": 36,
+      "mean_error_reduction_db": 0.8487657395284216,
+      "improved": 34,
+      "worsened": 0,
+      "exploratory_profile_bootstrap_95pct": [
+        0.720088597586532,
+        0.9959722815413631
+      ]
+    },
+    "blind_revision": {
+      "paired_n": 36,
+      "mean_error_reduction_db": 0.8487657395284216,
+      "improved": 34,
+      "worsened": 0,
+      "exploratory_profile_bootstrap_95pct": [
+        0.7223865227969913,
+        0.9959722815413631
+      ]
+    }
+  }
+}

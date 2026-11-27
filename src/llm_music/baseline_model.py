@@ -243,7 +243,7 @@ def validate_effect_params(params: Any) -> bool:
     if not isinstance(params, dict):
         return False
     effect = params.get("effect")
-    if effect not in EFFECT_SCHEMAS:
+    if not isinstance(effect, str) or effect not in EFFECT_SCHEMAS:
         return False
 
     required_keys = EFFECT_SCHEMAS[effect]

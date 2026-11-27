@@ -1,0 +1,9 @@
+{
+  "name": "Qwen/Qwen2.5-3B-Instruct",
+  "revision": "aa8e72537993ba99e69dfaafa59ed015b17504d1",
+  "device": "cuda",
+  "dtype": "torch.float16",
+  "torch": "2.8.0+cu128",
+  "load_seconds": 4.292250700062141,
+  "gpu": "NVIDIA GeForce RTX 5090"
+}
